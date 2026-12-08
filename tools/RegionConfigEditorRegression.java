@@ -17,6 +17,7 @@ public final class RegionConfigEditorRegression {
         fragmentedGeometryRegression();
         alternatingMergeRegression();
         persistenceRegression();
+        randomTickModeRegression();
         concurrentEditRegression();
         System.out.println("PASS: region editor union, subtraction, and persistence");
     }
@@ -150,6 +151,35 @@ public final class RegionConfigEditorRegression {
         require(root.getAsJsonArray("regions").size() == 1, "canonicalization must leave one managed record");
         require(root.getAsJsonArray("regions").get(0).getAsJsonObject().get("id").getAsString().startsWith("cpor:"),
                 "canonicalized record must be command-owned");
+    }
+
+    private static void randomTickModeRegression() throws Exception {
+        var dir = Files.createTempDirectory("cpor-random-test");
+        var config = dir.resolve("regions.json");
+        Files.writeString(config, "{\"version\":1,\"regions\":[]}", StandardCharsets.UTF_8);
+        FrozenRegionManager.init(config);
+        var manager = FrozenRegionManager.get();
+        var dimension = ResourceLocation.parse("minecraft:overworld");
+        var editor = new RegionConfigEditor(manager);
+
+        var added = editor.add(dimension, FrozenRegionManager.FREEZE_RANDOM_TICKS,
+                new FrozenRegionManager.Fence(4, 4, 6, 6));
+        require(added.changed(), "random-tick region add must report a change");
+        require(manager.isRandomTickFrozen(dimension, 6, 6), "random-tick region must be queryable");
+        require(!manager.isFrozen(dimension, 6, 6), "random-tick region must not freeze neighbor updates");
+
+        JsonObject root = new Gson().fromJson(Files.readString(config), JsonObject.class);
+        JsonObject region = root.getAsJsonArray("regions").get(0).getAsJsonObject();
+        require(FrozenRegionManager.FREEZE_RANDOM_TICKS.equals(region.get("mode").getAsString()),
+                "random-tick mode must be persisted");
+        require(region.get("id").getAsString().startsWith("cpor:minecraft:overworld:freeze-random-ticks"),
+                "random-tick region must be command-owned");
+
+        editor.add(dimension, FrozenRegionManager.FREEZE_UPDATES, new FrozenRegionManager.Fence(4, 4, 4, 4));
+        require(manager.isRandomTickFrozen(dimension, 4, 4) && manager.isFrozen(dimension, 4, 4),
+                "random-tick and neighbor freeze must coexist on one chunk");
+        root = new Gson().fromJson(Files.readString(config), JsonObject.class);
+        require(root.getAsJsonArray("regions").size() == 2, "each mode keeps its own managed record");
     }
 
     private static void concurrentEditRegression() throws Exception {

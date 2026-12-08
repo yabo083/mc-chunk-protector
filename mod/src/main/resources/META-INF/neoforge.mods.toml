@@ -7,7 +7,7 @@ modId="mcchunkprotector"
 version="${mod_version}"
 displayName="MC Chunk Protector"
 authors="miyako"
-description="服务端区块保护工具(runtime)：按区块范围实现防放置(BlockEvent.EntityPlaceEvent)与冻结方块更新(Mixin 短路 Level.updateNeighborsAt)。仅服务端生效。开发验证版。"
+description="服务端区块保护工具(runtime)：按区块范围实现防放置(BlockEvent.EntityPlaceEvent)、冻结方块更新(Mixin 短路 Level.updateNeighborsAt)与随机刻冻结(Mixin 取消 ServerLevel.tickChunk)。带调试探针用于快速验证。仅服务端生效。"
 displayTest="IGNORE_ALL_VERSION"
 
 [[dependencies.mcchunkprotector]]

@@ -22,7 +22,7 @@ if (-not (Test-Path $classpathFile)) {
     Set-Content -Path '<dev-server>\classpath.txt' -Value (\$jars -join ';')
 "
 }
-$cp = Get-Content $classpathFile -Raw
+$cp = (Get-Content $classpathFile -Raw).Trim()
 
 # 清理旧产物
 if (Test-Path $out)  { Remove-Item $out -Recurse -Force }

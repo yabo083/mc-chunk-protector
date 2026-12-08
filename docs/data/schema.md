@@ -9,7 +9,7 @@
 | `id` | string | 稳定标识；命令生成 `cpor:<dimension>:<mode>` |
 | `name` | string | 人类可读名称 |
 | `dimension` | resource location | 例如 `minecraft:overworld` |
-| `mode` | `place-block` \| `freeze-updates` | 防放置或冻结邻居/形状更新 |
+| `mode` | `place-block` \| `freeze-updates` \| `freeze-random-ticks` | 防放置、冻结邻居/形状更新，或冻结区块随机刻回合 |
 | `enabled` | bool | `false` 时保留但不生效，也不被命令合并 |
 | `chunkFences` | `[[minX,minZ,maxX,maxZ], ...]` | 闭区间区块矩形的并集 |
 

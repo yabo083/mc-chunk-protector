@@ -22,6 +22,9 @@ def pair_check(first_x, second_x, z, first, second):
     )
 
 
+REGION_ADD = ["cpor add freeze rect 2 0 2 0"]
+REGION_REMOVE = ["cpor remove freeze rect 2 0 2 0"]
+
 commands = [
     f"fill {FROZEN_X - 1} {Y - 1} 0 {FROZEN_X + 2} {Y} 3 air",
     f"fill {FROZEN_X - 1} {Y - 1} 0 {FROZEN_X + 2} {Y - 1} 3 stone",
@@ -78,14 +81,18 @@ checks = {
     ),
 }
 
-execute(commands)
 failed = []
-for name, command in checks.items():
-    response = execute([command])[0][1]
-    passed = bool(response.strip())
-    print(f"{'PASS' if passed else 'FAIL'}: {name}")
-    if not passed:
-        failed.append(name)
+try:
+    execute(REGION_ADD)
+    execute(commands)
+    for name, command in checks.items():
+        response = execute([command])[0][1]
+        passed = bool(response.strip())
+        print(f"{'PASS' if passed else 'FAIL'}: {name}")
+        if not passed:
+            failed.append(name)
+finally:
+    execute(REGION_REMOVE)
 
 if failed:
     raise SystemExit(1)

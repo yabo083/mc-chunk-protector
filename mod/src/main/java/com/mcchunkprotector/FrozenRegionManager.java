@@ -35,6 +35,7 @@ import java.util.Set;
 public final class FrozenRegionManager {
     public static final String PLACE_BLOCK = "place-block";
     public static final String FREEZE_UPDATES = "freeze-updates";
+    public static final String FREEZE_RANDOM_TICKS = "freeze-random-ticks";
 
     private static final int REFRESH_INTERVAL_TICKS = 40;
     static final int MAX_CONFIG_BYTES = 16 * 1024 * 1024;
@@ -109,8 +110,8 @@ public final class FrozenRegionManager {
             lastModified = modified;
             failedSize = -1L;
             failedModified = null;
-            ChunkProtectorMod.LOG.info("[ChunkProtector] loaded {} freeze fences and {} place fences",
-                    parsed.freezeFenceCount(), parsed.placeFenceCount());
+            ChunkProtectorMod.LOG.info("[ChunkProtector] loaded {} freeze fences, {} place fences and {} random-tick fences",
+                    parsed.freezeFenceCount(), parsed.placeFenceCount(), parsed.randomFenceCount());
         } catch (Exception e) {
             try {
                 BasicFileAttributes attrs = Files.readAttributes(configPath, BasicFileAttributes.class);
@@ -263,6 +264,7 @@ public final class FrozenRegionManager {
 
         Map<ResourceLocation, List<Fence>> place = new HashMap<>();
         Map<ResourceLocation, List<Fence>> freeze = new HashMap<>();
+        Map<ResourceLocation, List<Fence>> random = new HashMap<>();
         Set<String> regionIds = new HashSet<>();
         int fenceCount = 0;
         for (JsonElement element : root.getAsJsonArray("regions")) {
@@ -287,6 +289,8 @@ public final class FrozenRegionManager {
                 target = place;
             } else if (FREEZE_UPDATES.equals(mode)) {
                 target = freeze;
+            } else if (FREEZE_RANDOM_TICKS.equals(mode)) {
+                target = random;
             } else {
                 throw new IllegalArgumentException("unknown mode: " + mode);
             }
@@ -316,12 +320,14 @@ public final class FrozenRegionManager {
                 if (enabled) fences.add(new Fence((int) minX, (int) minZ, (int) maxX, (int) maxZ));
             }
         }
-        return new ParsedConfig(root, place, freeze);
+        return new ParsedConfig(root, place, freeze, random);
     }
 
     private static Snapshot buildSnapshot(ParsedConfig parsed) {
         IndexBudget budget = new IndexBudget();
-        return new Snapshot(buildIndexes(parsed.place(), budget), buildIndexes(parsed.freeze(), budget));
+        return new Snapshot(buildIndexes(parsed.place(), budget),
+                buildIndexes(parsed.freeze(), budget),
+                buildIndexes(parsed.random(), budget));
     }
 
     private static String requiredString(JsonObject object, String name) {
@@ -367,6 +373,12 @@ public final class FrozenRegionManager {
         return index != null && index.contains(chunkX, chunkZ);
     }
 
+    /** Queries the random-tick mode without disk I/O, JSON parsing, or area-sized allocation. */
+    public boolean isRandomTickFrozen(ResourceLocation dimension, int chunkX, int chunkZ) {
+        ChunkFenceIndex index = snapshot.random().get(dimension);
+        return index != null && index.contains(chunkX, chunkZ);
+    }
+
     public int frozenFenceCount(ResourceLocation dimension) {
         ChunkFenceIndex index = snapshot.freeze().get(dimension);
         return index == null ? 0 : index.fenceCount();
@@ -376,6 +388,7 @@ public final class FrozenRegionManager {
         Map<ResourceLocation, ChunkFenceIndex> indexes = switch (mode) {
             case PLACE_BLOCK -> snapshot.place();
             case FREEZE_UPDATES -> snapshot.freeze();
+            case FREEZE_RANDOM_TICKS -> snapshot.random();
             default -> throw new IllegalArgumentException("unknown mode: " + mode);
         };
         ChunkFenceIndex index = indexes.get(dimension);
@@ -385,11 +398,16 @@ public final class FrozenRegionManager {
     public record Fence(int minX, int minZ, int maxX, int maxZ) {}
 
     private record Snapshot(Map<ResourceLocation, ChunkFenceIndex> place,
-                            Map<ResourceLocation, ChunkFenceIndex> freeze) {
-        private static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of());
+                            Map<ResourceLocation, ChunkFenceIndex> freeze,
+                            Map<ResourceLocation, ChunkFenceIndex> random) {
+        private static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), Map.of());
 
         private int placeFenceCount() {
             return place.values().stream().mapToInt(ChunkFenceIndex::fenceCount).sum();
+        }
+
+        private int randomFenceCount() {
+            return random.values().stream().mapToInt(ChunkFenceIndex::fenceCount).sum();
         }
 
         private int freezeFenceCount() {
@@ -546,5 +564,6 @@ public final class FrozenRegionManager {
     record ConfigDocument(JsonObject root, byte[] digest) {}
 
     private record ParsedConfig(JsonObject root, Map<ResourceLocation, List<Fence>> place,
-                                Map<ResourceLocation, List<Fence>> freeze) {}
+                                Map<ResourceLocation, List<Fence>> freeze,
+                                Map<ResourceLocation, List<Fence>> random) {}
 }

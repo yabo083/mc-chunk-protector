@@ -23,14 +23,81 @@ public final class CporCommand {
         root.then(Commands.literal("reload").executes(context -> reload(context.getSource())));
         root.then(editBranch("add", true));
         root.then(editBranch("remove", false));
+        root.then(debugBranch());
         dispatcher.register(root);
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> debugBranch() {
+        return Commands.literal("debug")
+                .then(Commands.literal("farm")
+                        .then(Commands.literal("here")
+                                .executes(context -> debugFarm(context.getSource(),
+                                        currentX(context.getSource()), currentZ(context.getSource()),
+                                        currentY(context.getSource())))
+                                .then(Commands.argument("y", yArgument())
+                                        .executes(context -> debugFarm(context.getSource(),
+                                                currentX(context.getSource()), currentZ(context.getSource()),
+                                                IntegerArgumentType.getInteger(context, "y")))))
+                        .then(Commands.argument("chunkX", chunkArgument())
+                                .then(Commands.argument("chunkZ", chunkArgument())
+                                        .then(Commands.argument("y", yArgument())
+                                                .executes(context -> debugFarm(context.getSource(),
+                                                        IntegerArgumentType.getInteger(context, "chunkX"),
+                                                        IntegerArgumentType.getInteger(context, "chunkZ"),
+                                                        IntegerArgumentType.getInteger(context, "y")))))))
+                .then(Commands.literal("ticks")
+                        .then(Commands.literal("here")
+                                .then(Commands.argument("rounds", roundsArgument())
+                                        .executes(context -> debugTicks(context.getSource(),
+                                                currentX(context.getSource()), currentZ(context.getSource()),
+                                                IntegerArgumentType.getInteger(context, "rounds"), 0))
+                                        .then(Commands.argument("speed", speedArgument())
+                                                .executes(context -> debugTicks(context.getSource(),
+                                                        currentX(context.getSource()), currentZ(context.getSource()),
+                                                        IntegerArgumentType.getInteger(context, "rounds"),
+                                                        IntegerArgumentType.getInteger(context, "speed"))))))
+                        .then(Commands.argument("chunkX", chunkArgument())
+                                .then(Commands.argument("chunkZ", chunkArgument())
+                                        .then(Commands.argument("rounds", roundsArgument())
+                                                .executes(context -> debugTicks(context.getSource(),
+                                                        IntegerArgumentType.getInteger(context, "chunkX"),
+                                                        IntegerArgumentType.getInteger(context, "chunkZ"),
+                                                        IntegerArgumentType.getInteger(context, "rounds"), 0))
+                                                .then(Commands.argument("speed", speedArgument())
+                                                        .executes(context -> debugTicks(context.getSource(),
+                                                                IntegerArgumentType.getInteger(context, "chunkX"),
+                                                                IntegerArgumentType.getInteger(context, "chunkZ"),
+                                                                IntegerArgumentType.getInteger(context, "rounds"),
+                                                                IntegerArgumentType.getInteger(context, "speed"))))))))
+                .then(Commands.literal("report")
+                        .then(Commands.literal("here")
+                                .executes(context -> debugReport(context.getSource(),
+                                        currentX(context.getSource()), currentZ(context.getSource()))))
+                        .then(Commands.argument("chunkX", chunkArgument())
+                                .then(Commands.argument("chunkZ", chunkArgument())
+                                        .executes(context -> debugReport(context.getSource(),
+                                                IntegerArgumentType.getInteger(context, "chunkX"),
+                                                IntegerArgumentType.getInteger(context, "chunkZ"))))));
+    }
+
+    private static IntegerArgumentType yArgument() {
+        return IntegerArgumentType.integer(-64, 320);
+    }
+
+    private static IntegerArgumentType roundsArgument() {
+        return IntegerArgumentType.integer(1, 2000);
+    }
+
+    private static IntegerArgumentType speedArgument() {
+        return IntegerArgumentType.integer(1, 1000);
     }
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> editBranch(
             String name, boolean adding) {
         return Commands.literal(name)
                 .then(modeBranch("place", FrozenRegionManager.PLACE_BLOCK, adding))
-                .then(modeBranch("freeze", FrozenRegionManager.FREEZE_UPDATES, adding));
+                .then(modeBranch("freeze", FrozenRegionManager.FREEZE_UPDATES, adding))
+                .then(modeBranch("random", FrozenRegionManager.FREEZE_RANDOM_TICKS, adding));
     }
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> modeBranch(
@@ -82,11 +149,60 @@ public final class CporCommand {
         var dimension = source.getLevel().dimension().location();
         boolean place = manager.isPlaceBlocked(dimension, chunkX, chunkZ);
         boolean freeze = manager.isFrozen(dimension, chunkX, chunkZ);
+        boolean random = manager.isRandomTickFrozen(dimension, chunkX, chunkZ);
         int placeFences = manager.fenceCount(dimension, FrozenRegionManager.PLACE_BLOCK);
         int freezeFences = manager.fenceCount(dimension, FrozenRegionManager.FREEZE_UPDATES);
+        int randomFences = manager.fenceCount(dimension, FrozenRegionManager.FREEZE_RANDOM_TICKS);
         source.sendSuccess(() -> Component.literal("[CPOR] " + dimension + " chunk(" + chunkX + "," + chunkZ
-                + ") place=" + place + " freeze=" + freeze
-                + "；矩形 place=" + placeFences + " freeze=" + freezeFences), false);
+                + ") place=" + place + " freeze=" + freeze + " random=" + random
+                + "；矩形 place=" + placeFences + " freeze=" + freezeFences + " random=" + randomFences), false);
+        return 1;
+    }
+
+    private static int debugFarm(CommandSourceStack source, int chunkX, int chunkZ, int y) {
+        try {
+            var result = DebugProbe.plant(source, chunkX, chunkZ, y);
+            int minX = chunkX << 4;
+            int minZ = chunkZ << 4;
+            int maxX = minX + 14;
+            int maxZ = minZ + 14;
+            source.sendSuccess(() -> Component.literal("[CPOR] debug farm chunk(" + chunkX + "," + chunkZ + ") y=" + y
+                    + "：种下 " + result.planted() + " 种方块，放置失败或失效 " + result.vanished()
+                    + "，稳定性剔除 " + result.unstable() + "，超出 64 格跳过 " + result.skipped()
+                    + "；范围 x=" + minX + ".." + maxX + " z=" + minZ + ".." + maxZ + "（隔一格），可 /tp "
+                    + (minX + 7) + " " + (y + 1) + " " + (minZ + 7)), false);
+            return 1;
+        } catch (RuntimeException e) {
+            ChunkProtectorMod.LOG.warn("[ChunkProtector] debug farm failed", e);
+            return fail(source, "生成调试农田失败：" + safeMessage(e));
+        }
+    }
+
+    private static int debugTicks(CommandSourceStack source, int chunkX, int chunkZ, int rounds, int speed) {
+        try {
+            int attempts = DebugProbe.forceTicks(source, chunkX, chunkZ, rounds, speed);
+            source.sendSuccess(() -> Component.literal("[CPOR] debug ticks chunk(" + chunkX + "," + chunkZ + ")："
+                    + rounds + " 回合 × " + attempts + " 次随机刻尝试"), false);
+            return 1;
+        } catch (RuntimeException e) {
+            ChunkProtectorMod.LOG.warn("[ChunkProtector] debug ticks failed", e);
+            return fail(source, "强制随机刻失败：" + safeMessage(e));
+        }
+    }
+
+    private static int debugReport(CommandSourceStack source, int chunkX, int chunkZ) {
+        var report = DebugProbe.report(source, chunkX, chunkZ);
+        if (report == null) return fail(source, "该区块没有调试农田，先执行 /cpor debug farm");
+        var dimension = source.getLevel().dimension().location();
+        var manager = FrozenRegionManager.get();
+        boolean random = manager != null && manager.isRandomTickFrozen(dimension, chunkX, chunkZ);
+        String examples = report.examples().isEmpty() ? "" : "；变化 " + String.join("，", report.examples());
+        int minX = chunkX << 4;
+        int minZ = chunkZ << 4;
+        source.sendSuccess(() -> Component.literal("[CPOR] debug report chunk(" + chunkX + "," + chunkZ
+                + ") x=" + minX + ".." + (minX + 14) + " z=" + minZ + ".." + (minZ + 14) + " y=" + report.y()
+                + " random=" + random + " changed=" + report.changed() + "/" + report.planted()
+                + (report.removedToAir() > 0 ? " (air=" + report.removedToAir() + ")" : "") + examples), false);
         return 1;
     }
 
@@ -109,6 +225,10 @@ public final class CporCommand {
 
     private static int currentZ(CommandSourceStack source) {
         return FrozenRegionManager.chunkOf((int) Math.floor(source.getPosition().z));
+    }
+
+    private static int currentY(CommandSourceStack source) {
+        return (int) Math.floor(source.getPosition().y);
     }
 
     private static int fail(CommandSourceStack source, String message) {

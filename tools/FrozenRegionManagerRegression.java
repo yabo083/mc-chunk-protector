@@ -43,6 +43,18 @@ public final class FrozenRegionManagerRegression {
             expectFailure(manager::reload, "region ids must be unique");
             check(manager.isFrozen(OVERWORLD, 0, 0), "duplicate ids keep last valid snapshot");
 
+            write(config, "{\"version\":1,\"regions\":["
+                    + "{\"id\":\"random\",\"name\":\"random\",\"enabled\":true,\"dimension\":\"minecraft:overworld\",\"mode\":\"freeze-random-ticks\",\"chunkFences\":[[5,6,5,6],[7,8,9,10]]}]}");
+            manager.reload();
+            check(manager.isRandomTickFrozen(OVERWORLD, 5, 6), "random-tick lower corner");
+            check(manager.isRandomTickFrozen(OVERWORLD, 9, 10), "random-tick inclusive upper boundary");
+            check(!manager.isRandomTickFrozen(OVERWORLD, 5, 7), "random-tick outside boundary");
+            check(!manager.isRandomTickFrozen(OVERWORLD, 10, 10), "random-tick outside upper boundary");
+            check(!manager.isFrozen(OVERWORLD, 5, 6), "random-tick mode must not imply freeze-updates");
+            check(!manager.isPlaceBlocked(OVERWORLD, 5, 6), "random-tick mode must not imply place-block");
+            check(manager.fenceCount(OVERWORLD, FrozenRegionManager.FREEZE_RANDOM_TICKS) == 2,
+                    "random-tick fence count");
+
             StringBuilder broad = new StringBuilder("{\"version\":1,\"regions\":[");
             for (int i = 0; i < 65; i++) {
                 if (i > 0) broad.append(',');
@@ -55,6 +67,19 @@ public final class FrozenRegionManagerRegression {
             long started = System.nanoTime();
             expectFailure(manager::reload, "broad-fence budget must span all dimension indexes");
             check((System.nanoTime() - started) / 1_000_000 < 2_000, "global broad-fence rejection must be fast");
+
+            StringBuilder mixed = new StringBuilder("{\"version\":1,\"regions\":[");
+            for (int i = 0; i < 66; i++) {
+                if (i > 0) mixed.append(',');
+                mixed.append("{\"id\":\"m").append(i)
+                        .append("\",\"name\":\"mixed\",\"enabled\":true,\"dimension\":\"mixed:d")
+                        .append(i)
+                        .append("\",\"mode\":\"")
+                        .append(i % 2 == 0 ? "freeze-updates" : "freeze-random-ticks")
+                        .append("\",\"chunkFences\":[[-134217728,-134217728,134217727,134217727]]}");
+            }
+            write(config, mixed.append("]}").toString());
+            expectFailure(manager::reload, "broad-fence budget must span every mode");
 
             StringBuilder overlapping = new StringBuilder("{\"version\":1,\"regions\":[");
             for (int i = 0; i < 1025; i++) {

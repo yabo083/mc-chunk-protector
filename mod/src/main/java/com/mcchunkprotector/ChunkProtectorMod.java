@@ -41,6 +41,7 @@ public class ChunkProtectorMod {
         Path cfg = worldRoot(event.getServer())
                 .resolve("serverconfig/mcchunkprotector/regions.json")
                 .normalize();
+        DebugProbe.reset();
         FrozenRegionManager.init(cfg);
         LOG.info("[ChunkProtector] init, config={}", cfg);
     }

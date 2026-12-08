@@ -56,8 +56,8 @@
         },
         "mode": {
           "type": "string",
-          "enum": ["place-block", "freeze-updates"],
-          "description": "place-block=防放置(模式A)；freeze-updates=允许放置但抑制写入后的邻居通知和形状更新(模式B)，初始 BlockState 保留"
+          "enum": ["place-block", "freeze-updates", "freeze-random-ticks"],
+          "description": "place-block=防放置(模式A)；freeze-updates=允许放置但抑制写入后的邻居通知和形状更新(模式B)，初始 BlockState 保留；freeze-random-ticks=按区块跳过整个随机刻回合(模式C)，作物/农田/植被/冰雪静止，scheduled/fluid/block-entity tick 不受影响"
         },
         "enabled": {
           "type": "boolean",

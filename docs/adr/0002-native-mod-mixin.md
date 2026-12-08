@@ -23,7 +23,7 @@ accepted
 
 ## 后果
 - 正面：Mixin 覆盖通知和形状写回，冻结可感知且跨区块目标检查正确；不依赖 KubeJS 事件桥；仅服务端逻辑，客户端无副作用。
-- 负面 / 代价：需维护 Java 工程与 mixin 描述符；修改 `Level` vanilla 方法有一定 ABI 风险（1.21.1 方法名和 descriptors 已实测匹配）。模式 B 不冻结 scheduled/random/fluid/block-entity tick；该范围若扩大必须另行设计和压测。
+- 负面 / 代价：需维护 Java 工程与 mixin 描述符；修改 `Level` vanilla 方法有一定 ABI 风险（1.21.1 方法名和 descriptors 已实测匹配）。模式 B 不冻结 scheduled/random/fluid/block-entity tick；random tick 已由 ADR-0003 的独立模式 `freeze-random-ticks` 覆盖（模式 B 语义不变），其余 tick 种类仍须另行设计和压测。
 
 ## 备选方案（关键）
 - **纯 KubeJS 组合拦截**（NeighborNotify + FluidPlace + PistonEvent）：能拦流体涌入/活塞/部分通知，但 1.21.1 中 NeighborNotify 主路径 cancel 无效，红石/栅栏连接更新拦不住 → **为何放弃**：核心需求（冻结更新）达不到，效果不可靠。

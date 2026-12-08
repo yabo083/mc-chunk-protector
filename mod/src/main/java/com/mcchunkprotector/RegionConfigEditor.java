@@ -228,7 +228,9 @@ final class RegionConfigEditor {
     }
 
     private static void validateMode(String mode) {
-        if (!FrozenRegionManager.PLACE_BLOCK.equals(mode) && !FrozenRegionManager.FREEZE_UPDATES.equals(mode)) {
+        if (!FrozenRegionManager.PLACE_BLOCK.equals(mode)
+                && !FrozenRegionManager.FREEZE_UPDATES.equals(mode)
+                && !FrozenRegionManager.FREEZE_RANDOM_TICKS.equals(mode)) {
             throw new IllegalArgumentException("unknown mode: " + mode);
         }
     }
